@@ -38,10 +38,22 @@ jobs:
       - name: Install Helm CLI (Linux / macOS)
         if: runner.os != 'Windows'
         shell: bash
+        # The release tarball, checked against get.helm.sh's published SHA-256, rather than piping the
+        # get-helm-3 script from helm's main branch; --proto '=https' refuses a redirect to plain http.
         run: |
-          curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
-          chmod +x get_helm.sh
-          DESIRED_VERSION=v3.16.2 ./get_helm.sh
+          v=v3.16.2
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) p=linux-amd64 ;; Linux-ARM64) p=linux-arm64 ;;
+            macOS-ARM64) p=darwin-arm64 ;; macOS-X64) p=darwin-amd64 ;;
+            *) echo "unsupported runner $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          f="helm-$v-$p.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --tlsv1.2 -fsSLO "https://get.helm.sh/$f"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$f.sha256sum" "https://get.helm.sh/$f.sha256sum"
+          shasum -a 256 -c "$f.sha256sum"
+          tar -xzf "$f"
+          sudo mv "$p/helm" /usr/local/bin/helm
           helm version --short
 
       - name: Install Helm CLI (Windows)
